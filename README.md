@@ -10,7 +10,7 @@ exercise and plan your next workout. The plan comes out as a CSV that Strong imp
 - Upload your full Strong export, or share single workouts from Strong to Home Assistant
   with Android's share menu.
 - Per-exercise review: trend, estimated one-rep max over time and a takeaway for each exercise.
-- Plans for a fully equipped gym (Work) or your own equipment list (Home).
+- Plans for a fully equipped gym (Work), your own equipment list (Home), or bodyweight only with no equipment (Away).
 - One-tap download of the plan, then Strong opens so you can import it.
 
 ## Requirements

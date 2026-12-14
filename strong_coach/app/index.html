@@ -56,6 +56,7 @@
     <div class="chips" role="radiogroup" aria-label="Where are you training?">
       <button type="button" class="chip" data-gym="home" role="radio">🏠 Home</button>
       <button type="button" class="chip" data-gym="work" role="radio">🏢 Work</button>
+      <button type="button" class="chip" data-gym="away" role="radio">🧳 Away</button>
     </div>
     <details id="eqBox" class="eq">
       <summary>Home gym equipment</summary>
@@ -118,7 +119,7 @@ function setText(s) {
 
 function showPlan(res) {
   const p = res.plan;
-  const where = res.gym === "home" ? " · 🏠 Home" : res.gym === "work" ? " · 🏢 Work" : "";
+  const where = {home: " · 🏠 Home", work: " · 🏢 Work", away: " · 🧳 Away"}[res.gym] || "";
   let h = `<p><b>${esc(p.name)}</b> · ${esc(res.date)}${where}</p>`;
   if (p.analysis) h += `<p class="muted">${esc(p.analysis)}</p>`;
   const ea = p.exercise_analysis || [];
@@ -189,6 +190,7 @@ try { gym = localStorage.getItem("gym") || ""; } catch {}
 function setGym(g) {
   gym = g;
   document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-checked", String(c.dataset.gym === g)));
+  $("eqBox").hidden = g !== "home";  // the equipment list only matters at home
   try { localStorage.setItem("gym", g); } catch {}
 }
 document.querySelectorAll(".chip").forEach(c => c.onclick = () => {

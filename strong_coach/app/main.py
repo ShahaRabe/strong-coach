@@ -56,6 +56,12 @@ GYMS = {
             "Use nothing else. Where a usual exercise needs missing equipment, substitute one that this "
             "equipment allows and keep its Strong name exact. Machine settings and loads logged at the work "
             "gym may not carry over to home equipment, so choose loads with that in mind.",
+    "away": ("an away location with NO equipment at all: no weights, bands, bars, benches or machines. "
+             "Plan a bodyweight-only workout that needs nothing but the floor (a wall, chair or bed edge "
+             "is fine). Use Strong's bodyweight exercises (for example Push Up, Squat (Bodyweight), "
+             "Lunge (Bodyweight), Plank, Glute Bridge, Burpee) with exact Strong names, give weight_kg 0, "
+             "and progress with reps, tempo, harder variations or short rests instead of load. "
+             "Use duration_s instead of reps for timed holds like planks."),
 }
 
 
@@ -67,7 +73,7 @@ def gym_text(gym):
         if not eq:
             raise ValueError("Add your home gym equipment first (under Home gym equipment).")
         return "Today's session is at " + GYMS["home"].format(equipment=eq) + "\n"
-    return "Today's session is at " + GYMS["work"] + "\n"
+    return "Today's session is at " + GYMS[gym] + "\n"
 
 
 def load_history():

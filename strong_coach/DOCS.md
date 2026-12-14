@@ -15,8 +15,9 @@ Strong can import (Settings > Import CSV).
 
 ## Planning
 
-Pick **Home** or **Work** first. Work means a fully equipped gym; Home limits Claude to the
-equipment you list under **Home gym equipment** (one item per line). Your choice is remembered.
+Pick **Home**, **Work** or **Away** first. Work means a fully equipped gym; Home limits Claude to the
+equipment you list under **Home gym equipment** (one item per line); Away is bodyweight only, with no
+equipment at all. Your choice is remembered.
 
 Claude first reviews every exercise in your history (trend and a takeaway for each), then plans. Optionally type what you want ("legs, 45 minutes", "lighter day"), press
 **Plan next workout**, check the plan, then **Download CSV** and import it in
