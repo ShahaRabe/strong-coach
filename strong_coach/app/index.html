@@ -10,6 +10,11 @@
     :root { --bg:#111418; --card:#1b1f25; --fg:#e8eaed; --muted:#9aa3ad; --line:#2b3038; --accent:#5b8cff; --err:#f87171; --ok:#4ade80; }
   }
   * { box-sizing:border-box; }
+  /* Inside Home Assistant's frame on Android, let the page scroll on its own and keep scroll
+     gestures from leaking to the app (pull-to-refresh / parent page), which made it jump. */
+  html, body { height:100%; }
+  html { overflow:hidden; }
+  body { overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; touch-action:pan-y; }
   body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
   main { max-width:720px; margin:0 auto; padding:16px; }
   h1 { font-size:22px; margin:4px 0 16px; }
