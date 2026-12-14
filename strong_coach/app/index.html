@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strong Coach</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --fg:#1c1f24; --muted:#6b7280; --line:#e3e6ea; --accent:#2563eb; --err:#b91c1c; --ok:#15803d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111418; --card:#1b1f25; --fg:#e8eaed; --muted:#9aa3ad; --line:#2b3038; --accent:#5b8cff; --err:#f87171; --ok:#4ade80; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:16px; }
+  h1 { font-size:22px; margin:4px 0 16px; }
+  h2 { font-size:16px; margin:0 0 10px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+  .muted { color:var(--muted); font-size:13px; }
+  button, .btn { appearance:none; border:0; background:var(--accent); color:#fff; padding:10px 16px; border-radius:8px;
+    font:inherit; font-weight:600; cursor:pointer; text-decoration:none; display:inline-block; }
+  button.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  button:disabled { opacity:.5; cursor:default; }
+  input[type=text], textarea { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); font:inherit; }
+  textarea { min-height:110px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  .msg { margin-top:10px; font-size:14px; }
+  .msg.err { color:var(--err); } .msg.ok { color:var(--ok); }
+  ul.recent { list-style:none; padding:0; margin:0; }
+  ul.recent li { padding:8px 0; border-top:1px solid var(--line); }
+  ul.recent li:first-child { border-top:0; }
+  .ex { margin:10px 0; }
+  .ex b { display:block; }
+  .ex .muted { display:block; white-space:pre-line; }
+  .sets { color:var(--muted); font-size:14px; }
+  details summary { cursor:pointer; color:var(--accent); }
+  .chips { display:flex; gap:8px; margin-bottom:10px; }
+  .chip { flex:1; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:999px; padding:10px 14px; font-weight:600; }
+  .chip[aria-checked="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
+  details.eq { margin:0 0 10px; }
+  details.eq textarea { margin-top:8px; }
+  details.analysis { margin:8px 0 14px; }
+  details.analysis ul { margin-top:6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Strong Coach</h1>
+
+  <section>
+    <h2>Plan the next workout</h2>
+    <div class="chips" role="radiogroup" aria-label="Where are you training?">
+      <button type="button" class="chip" data-gym="home" role="radio">🏠 Home</button>
+      <button type="button" class="chip" data-gym="work" role="radio">🏢 Work</button>
+    </div>
+    <details id="eqBox" class="eq">
+      <summary>Home gym equipment</summary>
+      <textarea id="eq" placeholder="One item per line, e.g.&#10;Adjustable dumbbells 2–24 kg&#10;Pull-up bar&#10;Flat/incline bench"></textarea>
+      <div class="row"><button id="eqSave" class="secondary">Save equipment</button><span id="eqMsg" class="muted"></span></div>
+    </details>
+    <input id="req" type="text" placeholder="Optional: what you want today, e.g. legs, 45 minutes">
+    <div class="row">
+      <button id="planBtn">Plan next workout</button>
+      <span id="planWait" class="muted" hidden>Claude is reviewing every exercise… this can take a minute or two.</span>
+    </div>
+    <div id="planMsg" class="msg"></div>
+    <div id="plan"></div>
+  </section>
+
+  <section>
+    <h2>Add workouts</h2>
+    <p class="muted">Upload a Strong export (Settings → Export data), or share a single workout from Strong to Home Assistant. Uploading the same workouts again replaces them instead of duplicating.</p>
+    <div class="row">
+      <input id="file" type="file" accept=".csv,text/csv,text/comma-separated-values" hidden>
+      <button id="fileBtn" class="secondary">Upload export CSV</button>
+    </div>
+    <details style="margin-top:12px">
+      <summary>Paste a shared workout instead</summary>
+      <textarea id="shareText" placeholder="Paste the text Strong shares for one workout"></textarea>
+      <div class="row"><button id="shareBtn" class="secondary">Add workout</button></div>
+    </details>
+    <div id="addMsg" class="msg"></div>
+  </section>
+
+  <section>
+    <h2>History</h2>
+    <div id="count" class="muted"></div>
+    <ul id="recent" class="recent"></ul>
+    <div class="row"><a class="muted" href="api/history.csv">Download stored history</a></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function msg(el, text, ok) { el.textContent = text; el.className = "msg " + (ok ? "ok" : "err"); }
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  let body; try { body = await r.json(); } catch { body = {}; }
+  if (!r.ok) throw new Error(body.error || ("Request failed (" + r.status + ")"));
+  return body;
+}
+
+function setText(s) {
+  const t = (s.type || "normal").toLowerCase();
+  const tag = t.startsWith("w") ? "W " : t.startsWith("f") ? "F " : t.startsWith("d") ? "D " : "";
+  const parts = [];
+  if (s.weight_kg) parts.push(s.weight_kg + " kg");
+  if (s.reps) parts.push(s.reps + " reps");
+  if (s.distance_m) parts.push(s.distance_m + " m");
+  if (s.duration_s) parts.push(s.duration_s + " s");
+  return tag + (parts.join(" × ") || "bodyweight");
+}
+
+function showPlan(res) {
+  const p = res.plan;
+  const where = res.gym === "home" ? " · 🏠 Home" : res.gym === "work" ? " · 🏢 Work" : "";
+  let h = `<p><b>${esc(p.name)}</b> · ${esc(res.date)}${where}</p>`;
+  if (p.analysis) h += `<p class="muted">${esc(p.analysis)}</p>`;
+  const ea = p.exercise_analysis || [];
+  if (ea.length) {
+    const icon = {improving:"▲", declining:"▼", flat:"■", stale:"◷", new:"✦"};
+    h += `<details class="analysis"><summary>All exercises (${ea.length})</summary><ul class="recent">` + ea.map(a => {
+      const e1 = a.last_e1rm ? ` · e1RM ${a.first_e1rm ?? "–"} → ${a.last_e1rm} kg` : "";
+      return `<li><b>${esc(icon[a.trend] || "")} ${esc(a.name)}</b> <span class="muted">${esc(a.trend)}${esc(e1)} · ${esc(a.sessions)}× · last ${esc(a.last)}</span><br>${esc(a.takeaway)}</li>`;
+    }).join("") + `</ul></details>`;
+  }
+  for (const ex of p.exercises || []) {
+    h += `<div class="ex"><b>${esc(ex.name)}</b>`;
+    if (ex.notes) h += `<span class="muted">${esc(ex.notes)}</span>`;
+    h += `<div class="sets">${(ex.sets || []).map(s => esc(setText(s))).join(" · ")}</div></div>`;
+  }
+  if (res.new_exercises && res.new_exercises.length)
+    h += `<p class="muted">New to your history: ${res.new_exercises.map(esc).join(", ")}. Strong will add these as custom exercises if the names don't match its library.</p>`;
+  h += `<div class="row"><a class="btn" id="dl" href="api/plan.csv">Download CSV</a>` +
+       `<a class="btn" id="openStrong" href="${STRONG_LINK}" target="_top" style="background:transparent;color:var(--accent);border:1px solid var(--accent)">Open Strong</a></div>` +
+       `<p class="muted">After downloading, Strong opens by itself (or tap Open Strong). Then: Settings → Import CSV.</p>`;
+  $("plan").innerHTML = h;
+  // let the download start, then hand over to Strong
+  $("dl").addEventListener("click", () => setTimeout(openStrong, 1500));
+}
+
+// Android intent link: opens Strong's main screen. The page sits in Home Assistant's
+// iframe, so navigate the top window, where the app's WebView hands links to Android.
+const STRONG_LINK = "intent://open#Intent;scheme=strongapp;package=io.strongapp.strong;end";
+function openStrong() {
+  try { window.top.location.href = STRONG_LINK; }
+  catch (e) { window.location.href = STRONG_LINK; }
+}
+
+async function refresh() {
+  try {
+    const s = await api("api/status");
+    $("count").textContent = s.workouts ? `${s.workouts} workouts stored · planning with ${s.agent_id}` : "No workouts yet. Upload your Strong export to start.";
+    $("recent").innerHTML = s.recent.map(w =>
+      `<li><b>${esc(w.name)}</b> <span class="muted">${esc(w.date)}</span><br><span class="muted">${w.exercises.map(esc).join(", ")}</span></li>`).join("");
+    if (s.last_plan && !$("plan").innerHTML) showPlan(s.last_plan);
+  } catch (e) { $("count").textContent = e.message; }
+}
+
+$("fileBtn").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const f = $("file").files[0]; if (!f) return;
+  const fd = new FormData(); fd.append("file", f);
+  try {
+    const r = await api("api/upload", { method: "POST", body: fd });
+    msg($("addMsg"), `Read ${r.workouts_in_file} workouts (${r.new} new). ${r.total} stored.`, true);
+    refresh();
+  } catch (e) { msg($("addMsg"), e.message); }
+  $("file").value = "";
+};
+
+$("shareBtn").onclick = async () => {
+  try {
+    const r = await api("api/share", { method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ text: $("shareText").value }) });
+    msg($("addMsg"), `Added ${r.name} (${r.date}). ${r.total} stored.`, true);
+    $("shareText").value = ""; refresh();
+  } catch (e) { msg($("addMsg"), e.message); }
+};
+
+// gym choice, remembered per phone
+let gym = "";
+try { gym = localStorage.getItem("gym") || ""; } catch {}
+function setGym(g) {
+  gym = g;
+  document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-checked", String(c.dataset.gym === g)));
+  try { localStorage.setItem("gym", g); } catch {}
+}
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => {
+  setGym(c.dataset.gym);
+  if (c.dataset.gym === "home" && !$("eq").value.trim()) $("eqBox").open = true;
+});
+setGym(gym || "work");
+
+api("api/settings").then(s => { $("eq").value = s.home_equipment || ""; }).catch(() => {});
+$("eqSave").onclick = async () => {
+  try {
+    await api("api/settings", { method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ home_equipment: $("eq").value }) });
+    $("eqMsg").textContent = "Saved";
+  } catch (e) { $("eqMsg").textContent = e.message; }
+};
+
+$("planBtn").onclick = async () => {
+  $("planBtn").disabled = true; $("planWait").hidden = false; $("planMsg").textContent = "";
+  try {
+    const r = await api("api/plan", { method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ request: $("req").value, gym }) });
+    showPlan(r);
+  } catch (e) { msg($("planMsg"), e.message); }
+  $("planBtn").disabled = false; $("planWait").hidden = true;
+};
+
+refresh();
+</script>
+</body>
+</html>
